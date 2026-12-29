@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: jogos-verdes-novo
+    env: node
+    rootDirectory: server
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: SITE_USER
+        value: jogos
+      - key: SITE_PASSWORD
+        value: 123456
+    disk:
+      name: jogos-verdes-data
+      mountPath: /opt/render/project/src/server
+      sizeGB: 1

@@ -1,0 +1,11 @@
+CREATE TABLE IF NOT EXISTS kv (
+  k TEXT PRIMARY KEY,
+  v TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS forecasts (
+  fixture TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  created TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  PRIMARY KEY (fixture, mode)
+);
