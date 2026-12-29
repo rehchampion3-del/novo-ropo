@@ -113,4 +113,46 @@ setInterval(() => {
   console.log('Sync tick at', new Date().toISOString());
 }, 3600000);
 
+app.post('/api/sync', auth, async (req, res) => {
+  const { source } = req.body || {};
+  const stamp = new Date().toISOString();
+  put('sync:last:' + (source || 'all'), stamp);
+  put('sync:status:' + (source || 'all'), 'ok');
+  res.json({ ok: true, source: source || 'all', checked: stamp });
+});
+
+app.get('/api/quotes', auth, (req, res) => {
+  const rows = db.prepare('SELECT fixture, market, side, odd, checked, source FROM quotes').all();
+  res.json({ quotes: rows, checked: new Date().toISOString() });
+});
+
+app.post('/api/quotes', auth, (req, res) => {
+  const { keys } = req.body || {};
+  if (!Array.isArray(keys)) return res.status(400).json({ error: 'Lista de chaves inválida' });
+  const results = {};
+  for (const key of keys) {
+    const row = db.prepare('SELECT market, side, odd FROM quotes WHERE fixture=?').all(key);
+    if (row.length) {
+      results[key] = {};
+      for (const r of row) {
+        if (!results[key][r.market]) results[key][r.market] = {};
+        results[key][r.market][r.side] = r.odd;
+      }
+    }
+  }
+  res.json({ quotes: results, checked: new Date().toISOString() });
+});
+
+app.post('/api/quotes/save', auth, (req, res) => {
+  try {
+    const { fixture, market, side, odd, source } = req.body;
+    if (!fixture || !market || !side || !odd) return res.status(400).json({ error: 'Campos obrigatórios ausentes' });
+    db.prepare('INSERT OR REPLACE INTO quotes(fixture,market,side,odd,checked,source) VALUES(?,?,?,?,?,?)')
+      .run(fixture, market, side, odd, new Date().toISOString(), source || 'manual');
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
 app.listen(PORT, () => console.log('Jogos Verdes server on port ' + PORT));

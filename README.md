@@ -24,9 +24,8 @@ Site de analise estatistica de futebol com foco em lay (apostas contra). Calcula
 - Se nao tiver link salvo, abre a home da casa
 - Copia nome do jogo para busca manual
 
-### Autenticacao
-- Usuario: jogos
-- Senha: 123456
+### Autenticacao (via variaveis de ambiente)
+- Credenciais configuradas via variaveis de ambiente (NAO armazenar em texto simples)
 
 ### Deploy
 - URL: https://app-futbol-reeh.onrender.com

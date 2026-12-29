@@ -973,12 +973,15 @@ function copyText(t){
  navigator.clipboard?.writeText?navigator.clipboard.writeText(t).catch(old):old()
 }
 document.addEventListener('click',ev=>{
- const a=ev.target.closest('.houses a');if(!a||a.textContent.endsWith('✓'))return;
- const box=a.parentElement;copyText(box.dataset.name);
- box.querySelector('small').textContent='Nome do jogo copiado. Cole na busca do site.'
- const score=ev.target.closest('.score-item');if(score){
+ const a=ev.target.closest('.houses a');
+ if(a&&!a.textContent.endsWith('✓')){
+  const box=a.parentElement;copyText(box.dataset.name);
+  box.querySelector('small').textContent='Nome do jogo copiado. Cole na busca do site.';
+ }
+ const score=ev.target.closest('.score-item');
+ if(score){
   const label=score.dataset.label,chance=score.dataset.chance;
-  const note=score.closest('.score-choice').querySelector('.score-caption');
+  const note=score.closest('.score-choice')?.querySelector('.score-caption');
   if(note)note.textContent='Placar '+label+' · chance de acerto '+chance+'. Verde indica o melhor (menor chance).';
  }
 });
