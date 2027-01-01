@@ -56,3 +56,4 @@ npm install
 npm start
 ```
 Acesse: http://localhost:3000
+# Deploy trigger Fri Jan  1 18:11:33     2027
