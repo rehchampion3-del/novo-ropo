@@ -11,6 +11,10 @@ const PORT = process.env.PORT || 3000;
 const SITE_USER = process.env.SITE_USER || 'jogos';
 const SITE_PASS = process.env.SITE_PASSWORD || '';
 
+// Telegram
+const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
+const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID || '';
+
 function sha256(s) { return createHash('sha256').update(s).digest('hex'); }
 
 const app = express();
@@ -51,7 +55,36 @@ function unauthorized(res) {
     .send('Acesso privado ao Jogos Verdes.');
 }
 
-app.use(express.static(path.join(__dirname, '..', 'public')));
+async function sendTelegram(text) {
+  if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) {
+    console.log('[Telegram] Bot token ou Chat ID não configurados');
+    return false;
+  }
+  try {
+    const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: TELEGRAM_CHAT_ID,
+        text: text,
+        parse_mode: 'HTML',
+        disable_web_page_preview: true
+      })
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      console.error('[Telegram] Erro ao enviar:', data);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error('[Telegram] Falha na requisição:', err);
+    return false;
+  }
+}
+app.use(express.static(path.join(__dirname)));
+app.use(express.static(path.join(__dirname), { extensions: ['htm', 'html'] }));
 
 app.get('/api/state', auth, (req, res) => {
   const results = db.prepare("SELECT k,v FROM kv WHERE k LIKE 'rows:%' OR k LIKE 'meta:%'").all();
@@ -151,6 +184,57 @@ app.post('/api/quotes/save', auth, (req, res) => {
       .run(fixture, market, side, odd, new Date().toISOString(), source || 'manual');
     res.json({ ok: true });
   } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Telegram notification endpoints
+app.post('/api/telegram/test', auth, async (req, res) => {
+  try {
+    await sendTelegram(`🧪 <b>Teste de conexão Telegram</b>\n\nBot conectado e funcionando!\nHora: ${new Date().toLocaleTimeString('pt-BR')}`);
+    res.json({ ok: true, message: 'Teste enviado' });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post('/api/telegram/notify', auth, async (req, res) => {
+  try {
+    const { fixture, probabilities, odd, stake, liability, expectedValue, source } = req.body || {};
+    if (!fixture) return res.status(400).json({ error: 'Fixture é obrigatório' });
+
+    const [date, league] = fixture.split('|');
+    const p3x2 = probabilities?.['3x2'] || 0;
+    const p2x3 = probabilities?.['2x3'] || 0;
+    const p3x3 = probabilities?.['3x3'] || 0;
+    const pNone = 1 - (p3x2 + p2x3 + p3x3);
+
+    // Formatar data em Brasília
+    const dateBr = date ? new Date(date).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+
+    const msg = `
+🚨 <b>ENTRADA APROVADA</b> 🚨
+
+<b>Partida:</b> ${fixture}
+<b>Data/Hora (BSB):</b> ${dateBr}
+<b>Competição:</b> ${league || ''}
+
+<b>Probabilidades:</b>
+• 3x2: ${p3x2.toFixed(2)}%
+• 2x3: ${p2x3.toFixed(2)}%
+• 3x3: ${p3x3.toFixed(2)}%
+• Nenhum dos 3: ${pNone.toFixed(2)}%
+
+<b>Lay 3x2:</b> Odd ${odd?.['3x2'] || '—'} | Stake: ${stake || '—'} | Responsabilidade: ${liability || '—'}
+<b>Valor Esperado:</b> ${expectedValue !== undefined ? expectedValue.toFixed(2) : '—'}%
+
+<b>Fonte:</b> ${source || 'Radar Quantitativo'}
+`;
+
+    await sendTelegram(msg);
+    res.json({ ok: true, sent: true });
+  } catch (e) {
+    console.error('[Telegram Notify] Erro:', e);
     res.status(500).json({ error: e.message });
   }
 });
