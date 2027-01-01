@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Preview 3D - Balrog & Rei Bruxo</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0a0a;color:#e0e0e0;font-family:system-ui,sans-serif;overflow:hidden;height:100vh}
+#scene{position:relative;width:100%;height:100%;perspective:1200px;transform-style:preserve-3d}
+.character{position:absolute;width:200px;height:300px;transform-style:preserve-3d;transition:transform .3s ease}
+.balrog{left:15%;top:20%;animation:balrogFloat 6s ease-in-out infinite}
+.rei-bruxo{right:15%;top:20%;animation:reiFloat 5s ease-in-out infinite}
+@keyframes balrogFloat{0%,100%{transform:translateY(0) rotateY(0deg)}50%{transform:translateY(-20px) rotateY(5deg)}}
+@keyframes reiFloat{0%,100%{transform:translateY(0) rotateY(0deg)}50%{transform:translateY(-15px) rotateY(-5deg)}}
+.silhouette{width:100%;height:100%;position:relative;transform-style:preserve-3d}
+.balrog-body{width:120px;height:200px;margin:0 auto;background:linear-gradient(180deg,#1a0a0a 0%,#3d1515 40%,#8b2500 70%,#ff4500 100%);border-radius:60px 60px 20px 20px;box-shadow:0 0 60px #ff4500,0 0 120px #8b0000;position:relative;animation:fireGlow 2s ease-in-out infinite}
+@keyframes fireGlow{0%,100%{box-shadow:0 0 60px #ff4500,0 0 120px #8b0000}50%{box-shadow:0 0 80px #ff6600,0 0 160px #ff0000}}
+.balrog-horns{position:absolute;top:-30px;left:50%;transform:translateX(-50%);width:80px;height:40px}
+.horn{position:absolute;width:8px;height:40px;background:#1a0a0a;border-radius:4px}
+.horn-left{left:10px;transform:rotate(-20deg)}
+.horn-right{right:10px;transform:rotate(20deg)}
+.balrog-eyes{position:absolute;top:40px;left:50%;transform:translateX(-50%);display:flex;gap:20px}
+.eye{width:12px;height:12px;background:#ff0000;border-radius:50%;box-shadow:0 0 20px #ff0000;animation:eyePulse 1.5s ease-in-out infinite}
+@keyframes eyePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.6;transform:scale(.8)}}
+.rei-body{width:100px;height:220px;margin:0 auto;background:linear-gradient(180deg,#1a1a2e 0%,#2d2d44 30%,#4a4a6a 60%,#1a1a2e 100%);border-radius:50px 50px 10px 10px;box-shadow:0 0 40px #4a0080,0 0 80px #1a0033;position:relative}
+.rei-crown{position:absolute;top:-25px;left:50%;transform:translateX(-50%);width:60px;height:30px}
+.crown-point{position:absolute;width:6px;height:25px;background:#c0c0c0;border-radius:3px}
+.crown-point:nth-child(1){left:0;transform:rotate(-30deg)}
+.crown-point:nth-child(2){left:12px;transform:rotate(-10deg)}
+.crown-point:nth-child(3){left:24px}
+.crown-point:nth-child(4){left:36px;transform:rotate(10deg)}
+.crown-point:nth-child(5){left:48px;transform:rotate(30deg)}
+.rei-eyes{position:absolute;top:50px;left:50%;transform:translateX(-50%);display:flex;gap:15px}
+.rei-eye{width:10px;height:10px;background:#8b00ff;border-radius:50%;box-shadow:0 0 15px #8b00ff;animation:reiEye 2s ease-in-out infinite}
+@keyframes reiEye{0%,100%{opacity:1}50%{opacity:.4}}
+.rei-cloak{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:140px;height:80px;background:linear-gradient(180deg,transparent 0%,#1a1a2e 100%);border-radius:0 0 20px 20px;opacity:.8}
+.particles{position:absolute;width:100%;height:100%;pointer-events:none}
+.particle{position:absolute;width:3px;height:3px;background:#ff4500;border-radius:50%;box-shadow:0 0 6px #ff4500;animation:particleRise 3s ease-in-out infinite}
+@keyframes particleRise{0%{transform:translateY(0) scale(1);opacity:1}100%{transform:translateY(-100px) scale(0);opacity:0}}
+.label{position:absolute;bottom:-40px;left:50%;transform:translateX(-50%);font-size:14px;font-weight:bold;text-transform:uppercase;letter-spacing:2px;white-space:nowrap}
+.balrog .label{color:#ff4500;text-shadow:0 0 10px #ff4500}
+.rei-bruxo .label{color:#8b00ff;text-shadow:0 0 10px #8b00ff}
+.ground{position:absolute;bottom:0;left:0;width:100%;height:20%;background:linear-gradient(180deg,transparent 0%,#1a0a0a 100%);z-index:-1}
+.title{position:absolute;top:20px;left:50%;transform:translateX(-50%);font-size:24px;font-weight:bold;text-transform:uppercase;letter-spacing:4px;color:#c0c0c0;text-shadow:0 0 20px #8b00ff,0 0 40px #ff4500}
+.subtitle{position:absolute;top:55px;left:50%;transform:translateX(-50%);font-size:12px;color:#666;letter-spacing:2px}
+.controls{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);display:flex;gap:10px;z-index:10}
+.btn{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:#e0e0e0;padding:8px 16px;border-radius:8px;cursor:pointer;font-size:12px;transition:all .3s}
+.btn:hover{background:rgba(255,255,255,.1);border-color:#ff4500;color:#ff4500}
+</style>
+</head>
+<body>
+<div id="scene">
+  <div class="title">Jogos Verdes</div>
+  <div class="subtitle">Tema: Senhor dos Anéis — Personagens do Mal</div>
+  <div class="character balrog">
+    <div class="silhouette">
+      <div class="balrog-body">
+        <div class="balrog-horns">
+          <div class="horn horn-left"></div>
+          <div class="horn horn-right"></div>
+        </div>
+        <div class="balrog-eyes">
+          <div class="eye"></div>
+          <div class="eye"></div>
+        </div>
+      </div>
+      <div class="label">Balrog</div>
+    </div>
+  </div>
+  <div class="character rei-bruxo">
+    <div class="silhouette">
+      <div class="rei-body">
+        <div class="rei-crown">
+          <div class="crown-point"></div>
+          <div class="crown-point"></div>
+          <div class="crown-point"></div>
+          <div class="crown-point"></div>
+          <div class="crown-point"></div>
+        </div>
+        <div class="rei-eyes">
+          <div class="rei-eye"></div>
+          <div class="rei-eye"></div>
+        </div>
+        <div class="rei-cloak"></div>
+      </div>
+      <div class="label">Rei Bruxo</div>
+    </div>
+  </div>
+  <div class="particles" id="particles"></div>
+  <div class="ground"></div>
+  <div class="controls">
+    <button class="btn" onclick="toggleAnimation()">Pausar/Retomar</button>
+    <button class="btn" onclick="changeTheme()">Trocar Tema</button>
+  </div>
+</div>
+<script>
+const particlesContainer = document.getElementById('particles');
+for(let i=0;i<30;i++){
+  const p = document.createElement('div');
+  p.className = 'particle';
+  p.style.left = Math.random()*100 + '%';
+  p.style.bottom = Math.random()*20 + '%';
+  p.style.animationDelay = Math.random()*3 + 's';
+  p.style.animationDuration = (2+Math.random()*2) + 's';
+  particlesContainer.appendChild(p);
+}
+let animating = true;
+function toggleAnimation(){
+  animating = !animating;
+  document.querySelectorAll('.character, .particle, .eye, .rei-eye').forEach(el=>{
+    el.style.animationPlayState = animating ? 'running' : 'paused';
+  });
+}
+let theme = 0;
+function changeTheme(){
+  theme = (theme+1)%3;
+  const body = document.body;
+  if(theme===0){ body.style.background='#0a0a0a'; }
+  else if(theme===1){ body.style.background='#1a0a1a'; }
+  else { body.style.background='#0a1a0a'; }
+}
+</script>
+</body>
+</html>
