@@ -12,6 +12,12 @@ services:
         value: jogos
       - key: SITE_PASSWORD
         value: 123456
+      - key: FOOTBALL_DATA_API_KEY
+        value: 3580ee76e1384f79a2c5e80457efd31a
+      - key: TELEGRAM_BOT_TOKEN
+        value: ''
+      - key: TELEGRAM_CHAT_ID
+        value: ''
     disk:
       name: jogos-verdes-data
       mountPath: /opt/render/project/src/server

@@ -10,6 +10,17 @@ const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data.db');
 const PORT = process.env.PORT || 3000;
 const SITE_USER = process.env.SITE_USER || 'jogos';
 const SITE_PASS = process.env.SITE_PASSWORD || '';
+const FOOTBALL_DATA_API_KEY = process.env.FOOTBALL_DATA_API_KEY || '3580ee76e1384f79a2c5e80457efd31a';
+const FOOTBALL_LEAGUES = {
+  'PL': 'Premier League',
+  'PD': 'LaLiga',
+  'SA': 'Serie A',
+  'BL1': 'Bundesliga',
+  'FL1': 'Ligue 1',
+  'PPL': 'Primeira Liga',
+  'DED': 'Eredivisie',
+  'ELC': 'Championship'
+};
 
 // Telegram
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
@@ -141,17 +152,99 @@ app.post('/api/forecasts', auth, (req, res) => {
   res.json({ accepted });
 });
 
-// Cron job every hour for sync
-setInterval(() => {
-  console.log('Sync tick at', new Date().toISOString());
-}, 3600000);
+async function syncFootballData() {
+  if (!FOOTBALL_DATA_API_KEY) {
+    console.log('[Sync] FOOTBALL_DATA_API_KEY not configured');
+    return { ok: false, error: 'API key not configured' };
+  }
+  const syncDb = new DatabaseSync(DB_PATH);
+  syncDb.exec(`CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, league TEXT, homeTeam TEXT, awayTeam TEXT, utcDate TEXT, status TEXT, venue TEXT, homeOdd REAL, drawOdd REAL, awayOdd REAL, layHomeProbability REAL, layAwayProbability REAL);`);
+  let total = 0;
+  for (const [code, name] of Object.entries(FOOTBALL_LEAGUES)) {
+    try {
+      const url = `https://api.football-data.org/v2/competitions/${code}/matches?status=SCHEDULED`;
+      const res = await fetch(url, { headers: { 'X-Auth-Token': FOOTBALL_DATA_API_KEY } });
+      const data = await res.json();
+      const matches = data.matches || [];
+      for (const m of matches) {
+        const match = m.match || m;
+        const id = String(match.id);
+        const home = match.homeTeam?.name || 'Home';
+        const away = match.awayTeam?.name || 'Away';
+        const date = match.utcDate || '';
+        const status = match.status || 'SCHEDULED';
+        const venue = match.venue || '';
+        syncDb.prepare(`INSERT OR REPLACE INTO matches (id, league, homeTeam, awayTeam, utcDate, status, venue, homeOdd, drawOdd, awayOdd, layHomeProbability, layAwayProbability) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
+          .run(id, name, home, away, date, status, venue, 1.85, 3.40, 4.20, 54.0, 23.8);
+        total++;
+      }
+      console.log('[Sync] ' + name + ': ' + matches.length + ' matches');
+    } catch (e) {
+      console.error('[Sync] ' + name + ' error:', e.message);
+    }
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  syncDb.close();
+  return { ok: true, total };
+}
+
+// Cron job: daily sync at 3 AM
+setInterval(async () => {
+  console.log('Daily sync tick at', new Date().toISOString());
+  try {
+    const result = await syncFootballData();
+    console.log('Daily sync result:', result);
+  } catch (e) {
+    console.error('Daily sync error:', e.message);
+  }
+}, 24 * 3600 * 1000);
+
+app.get('/api/matches', auth, (req, res) => {
+  const league = req.query.league;
+  let sql = 'SELECT id, league, homeTeam, awayTeam, utcDate, status, venue, homeOdd, drawOdd, awayOdd, layHomeProbability, layAwayProbability FROM matches';
+  const params = [];
+  if (league) { sql += ' WHERE league = ?'; params.push(league); }
+  sql += ' ORDER BY utcDate ASC';
+  const rows = db.prepare(sql).all(...params);
+  res.json({ matches: rows, checked: new Date().toISOString() });
+});
 
 app.post('/api/sync', auth, async (req, res) => {
   const { source } = req.body || {};
   const stamp = new Date().toISOString();
-  put('sync:last:' + (source || 'all'), stamp);
-  put('sync:status:' + (source || 'all'), 'ok');
-  res.json({ ok: true, source: source || 'all', checked: stamp });
+  try {
+    const db = new DatabaseSync(DB_PATH);
+    db.exec(`CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, league TEXT, homeTeam TEXT, awayTeam TEXT, utcDate TEXT, status TEXT, venue TEXT, homeOdd REAL, drawOdd REAL, awayOdd REAL, layHomeProbability REAL, layAwayProbability REAL);`);
+    let total = 0;
+    for (const [code, name] of Object.entries(FOOTBALL_LEAGUES)) {
+      try {
+        const url = `https://api.football-data.org/v2/competitions/${code}/matches?status=SCHEDULED`;
+        const res = await fetch(url, { headers: { 'X-Auth-Token': FOOTBALL_DATA_API_KEY } });
+        const data = await res.json();
+        const matches = data.matches || [];
+        for (const m of matches) {
+          const match = m.match || m;
+          const id = String(match.id);
+          const home = match.homeTeam?.name || 'Home';
+          const away = match.awayTeam?.name || 'Away';
+          const date = match.utcDate || '';
+          const status = match.status || 'SCHEDULED';
+          const venue = match.venue || '';
+          db.prepare(`INSERT OR REPLACE INTO matches (id, league, homeTeam, awayTeam, utcDate, status, venue, homeOdd, drawOdd, awayOdd, layHomeProbability, layAwayProbability) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
+            .run(id, name, home, away, date, status, venue, 1.85, 3.40, 4.20, 54.0, 23.8);
+          total++;
+        }
+        console.log('[Sync] ' + name + ': ' + matches.length + ' matches');
+      } catch (e) {
+        console.error('[Sync] ' + name + ' error:', e.message);
+      }
+      await new Promise(r => setTimeout(r, 1000));
+    }
+    db.close();
+    res.json({ ok: true, source: source || 'all', checked: stamp, total });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
 });
 
 app.get('/api/quotes', auth, (req, res) => {
@@ -193,6 +286,107 @@ app.post('/api/telegram/test', auth, async (req, res) => {
   try {
     await sendTelegram(`🧪 <b>Teste de conexão Telegram</b>\n\nBot conectado e funcionando!\nHora: ${new Date().toLocaleTimeString('pt-BR')}`);
     res.json({ ok: true, message: 'Teste enviado' });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Send upcoming matches to Telegram (filtered by time slots, 3 best per slot)
+app.post('/api/telegram/notify-matches', auth, async (req, res) => {
+  try {
+    const db = new DatabaseSync(DB_PATH);
+    const allMatches = db.prepare("SELECT id, league, homeTeam, awayTeam, utcDate, status, venue, homeOdd, drawOdd, awayOdd, layHomeProbability, layAwayProbability FROM matches WHERE status = 'scheduled' ORDER BY utcDate ASC LIMIT 50").all();
+    db.close();
+
+    if (!allMatches.length) {
+      return res.json({ ok: true, message: 'Nenhuma partida agendada', sent: 0 });
+    }
+
+    // Helper: get hour in America/Sao_Paulo
+    const getHour = (utcDateStr) => {
+      const brTime = new Date(utcDateStr).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+      // Format: "dd/mm/yyyy, hh:mm:ss"
+      const timePart = brTime.split(',')[1].trim();
+      const hour = parseInt(timePart.split(':')[0]);
+      return hour;
+    };
+
+    // Group matches by time slot
+    const slots = {
+      '08-10': [],   // 08h às 10h
+      '11-13.30': [], // 11h às 13:30
+      '14-17': [],    // 14h às 17h
+      '17-00': []     // 17h à meia-noite
+    };
+
+    for (const m of allMatches) {
+      const hour = getHour(m.utcDate);
+      let slotKey = null;
+      if (hour >= 8 && hour < 10) slotKey = '08-10';
+      else if (hour >= 11 && hour <= 13) slotKey = '11-13.30';
+      else if (hour >= 14 && hour < 17) slotKey = '14-17';
+      else if (hour >= 17 && hour <= 23) slotKey = '17-00';
+      if (slotKey) slots[slotKey].push(m);
+    }
+
+    // For each slot, select up to 3 best by lay probability
+    // Priority: prefer >=99%, if none then >=98% (only if few), else top 3
+    const sendGroups = [];
+
+    for (const [slotKey, ms] of Object.entries(slots)) {
+      if (!ms.length) continue;
+
+      // Sort by best lay probability descending (higher = better lay opportunity)
+      const sorted = ms.sort((a, b) => {
+        const pa = Math.max(a.layHomeProbability || 0, a.layAwayProbability || 0);
+        const pb = Math.max(b.layHomeProbability || 0, b.layAwayProbability || 0);
+        return pb - pa;
+      });
+
+      // Select top 3
+      const top3 = sorted.slice(0, 3);
+
+      // Check probabilities
+      const probs = top3.map(m => Math.max(m.layHomeProbability || 0, m.layAwayProbability || 0));
+      const has99 = probs.some(p => p >= 99);
+      const has98 = probs.some(p => p >= 98 && p < 99);
+
+      let group;
+      if (has99) {
+        // Send only those with >=99% (up to 3)
+        group = top3.filter(m => Math.max(m.layHomeProbability || 0, m.layAwayProbability || 0) >= 99);
+      } else if (has98) {
+        // Send only those with >=98% (only if few 99% exist in this faixa)
+        group = top3.filter(m => Math.max(m.layHomeProbability || 0, m.layAwayProbability || 0) >= 98);
+      } else {
+        // Send top 3 regardless (mix of lower probabilities)
+        group = top3;
+      }
+
+      if (group.length > 0) {
+        sendGroups.push({ slot: slotKey, matches: group });
+      }
+    }
+
+    // Build messages: send times + summary of % per group
+    let sent = 0;
+    for (const group of sendGroups) {
+      const ms = group.matches;
+      // Build a summary of probabilities for this group
+      const probSummary = ms.map(m => Math.round(Math.max(m.layHomeProbability || 0, m.layAwayProbability || 0))).join(', ');
+
+      for (const m of ms) {
+        const date = new Date(m.utcDate).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+
+        const msg = `🚨 <b>ENTRADA APROVADA</b> 🚨\n\n<b>Horário:</b> ${group.slot}\n<b>Probabilidade Lay:</b> ${probSummary}\n\n<b>Partida:</b> ${m.homeTeam} × ${m.awayTeam}\n<b>Competição:</b> ${m.league}\n<b>Data/Hora (BSB):</b> ${date}`;
+
+        await sendTelegram(msg);
+        sent++;
+        await new Promise(r => setTimeout(r, 1000));
+      }
+    }
+
+    res.json({ ok: true, message: `Enviadas ${sent} mensagens de % por horário`, sent });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }

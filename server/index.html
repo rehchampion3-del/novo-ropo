@@ -347,6 +347,11 @@ summary:focus-visible,a:focus-visible,button:focus-visible{outline:2px solid var
 <datalist id="teams"></datalist><button class="primary space">Adicionar partida</button><p id="addMsg" role="status"></p></form></details>
 </details>
 </section>
+<section id="groupedSection" class="panel">
+  <h2>Melhores Jogos por Horário (Site)</h2>
+  <p class="mut">Faixas: 08h–10h, 11h–13:30, 14h–17h, 17h–00h (Top 3 com prioridade 99%/98%).</p>
+  <div id="groupCards" class="space"></div>
+</section>
 <section id="lookup" hidden>
 <h2>Consultar confronto</h2><p class="mut">Escolha a liga e os times. A consulta utiliza resultados anteriores à data selecionada.</p>
 <div class="panel"><div class="controls"><label>Liga<select id="lookLeague"></select></label><label>Data de referência<input type="date" id="lookDate"></label></div>
@@ -609,8 +614,95 @@ async function pullState(first=false){
   saveAuto();autoReady=true;syncLabel();
   if(changed){rebuild();refreshOptions();drawTests()}
   if(first||changed)drawFixtures();
+  // Fetch matches from /api/matches (football-data.org sync)
+  try {
+    const mres=await fetch('/api/matches',{cache:'no-store'});
+    if(mres.ok){
+      const md=await mres.json();
+      if(Array.isArray(md.matches)){
+        const newRows=md.matches.map(m=>{
+          const d=new Date(m.utcDate);
+          const date=d.toISOString().slice(0,10);
+          const time=d.toISOString().slice(11,16);
+          return [date,time,m.league,m.homeTeam,m.awayTeam,null,null,'2026-2027',null,null];
+        });
+        // Merge into remoteRows without duplicates
+        const existingKeys=new Set(remoteRows.map(key));
+        for(const r of newRows){
+          if(!existingKeys.has(key(r))){
+            remoteRows.push(r);
+            existingKeys.add(key(r));
+          }
+        }
+        rebuild();refreshOptions();drawFixtures();
+      }
+    }
+  } catch(e){ console.log('Matches fetch error:', e.message); }
  }catch{autoReady=true;$('syncStatus').textContent='Servidor indisponível · usando cópia local.';$('headerStatus').textContent='Sem conexão';document.querySelector('.header-status').classList.add('status-off');if(first)drawFixtures()}
 }
+function groupedTop3(){
+  const now = new Date();
+  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const todayStr = fmt.format(now);
+  const tomorrowStr = fmt.format(new Date(now.getTime() + 86400000));
+  const getHour = (utcDateStr) => {
+    const br = new Date(utcDateStr).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+    return parseInt(br.split(',')[1].trim().split(':')[0]);
+  };
+  const slots = {
+    '08-10': [], '11-13.30': [], '14-17': [], '17-00': []
+  };
+  for (const r of rows) {
+    if (!valid(r)) continue;
+    if (r[5] != null || r[6] != null) continue; // only upcoming
+    if (r[0] < todayStr) continue;
+    if (r[0] === tomorrowStr && r[1] == null) continue;
+    const hour = getHour(r[0] + 'T' + (r[1] || '00:00') + ':00-03:00');
+    let key = null;
+    if (hour >= 8 && hour < 10) key = '08-10';
+    else if (hour >= 11 && hour <= 13) key = '11-13.30';
+    else if (hour >= 14 && hour < 17) key = '14-17';
+    else if (hour >= 17 && hour <= 23) key = '17-00';
+    if (key) slots[key].push(r);
+  }
+  const out = [];
+  for (const [slot, ms] of Object.entries(slots)) {
+    if (!ms.length) continue;
+    const sorted = ms.slice().sort((a, b) => {
+      const pa = Math.max(a[7] || 0, a[8] || 0);
+      const pb = Math.max(b[7] || 0, b[8] || 0);
+      return pb - pa;
+    });
+    const top3 = sorted.slice(0, 3);
+    const probs = top3.map(m => Math.max(m[7] || 0, m[8] || 0));
+    const has99 = probs.some(p => p >= 99);
+    const has98 = probs.some(p => p >= 98 && p < 99);
+    let group;
+    if (has99) group = top3.filter(m => Math.max(m[7] || 0, m[8] || 0) >= 99);
+    else if (has98) group = top3.filter(m => Math.max(m[7] || 0, m[8] || 0) >= 98);
+    else group = top3;
+    if (group.length) out.push({ slot, matches: group });
+  }
+  return out;
+}
+
+function drawGrouped(){
+  const cont = $('groupCards');
+  if (!cont) return;
+  const groups = groupedTop3();
+  if (!groups.length) {
+    cont.innerHTML = '<p class="mut">Nenhum jogo agendado nas faixas 08-10, 11-13:30, 14-17 e 17-00.</p>';
+    return;
+  }
+  cont.innerHTML = groups.map(g => {
+    const probs = g.matches.map(m => Math.round(Math.max(m[7] || 0, m[8] || 0)));
+    return '<div class="panel"><h3>Faixa ' + g.slot + '</h3><p class="mut">Probabilidades: ' + probs.join(', ') + '%</p>' +
+      g.matches.map(m => '<div class="match"><div class="row"><small>' + esc(leagueName(m[2])) + ' · ' + dateBR(m[0]) + '</small></div>' +
+      '<div class="teams">' + esc(m[3]) + ' × ' + esc(m[4]) + '</div>' +
+      '<small>' + esc((m[1] || '—')) + ' · BSB</small></div>').join('') + '</div>';
+  }).join('');
+}
+
 function startSync(){
  pullState(true);
  if(location.protocol!=='file:')setInterval(()=>{if(!document.hidden){pullState();flushAuto()}},300000)
@@ -1101,8 +1193,8 @@ function drawAdvanced(){
   (rows.length?'<p class="mut">Brier por peso do mercado. Menor é melhor. Resultados pequenos podem oscilar bastante.</p><div class="tablewrap">'+table(['Fonte','Evento','N','0%','10%','20%','30%','50%'],rows)+'</div>':'<p class="space">Ainda não há resultados suficientes para avaliar a combinação com o mercado.</p>')+
   '<button id="exportLedger" class="space">Exportar comparações</button>'
 }
-function drawFixtures(){
- const cut=+$('cut').value/100,period=$('period').value,k=$('league').value,mode=$('mode').value,now=today();
+function drawFixtures(){ drawGrouped();
+ const cut=+$('cut').value/100,period=$('period').value||'all',k=$('league').value,mode=$('mode').value,now=today();
  drawFeatured();
  drawOther();
  $('cutLabel').textContent=pct(cut);
